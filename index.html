@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GimAI — умный помощник</title>
+<style>
+  :root{
+    --bg:#0a0f0c; --sidebar:#0e1511; --panel:#121a15; --border:#22302a;
+    --text:#e7f5ec; --muted:#7fa392; --accent:#33e07a; --accent2:#1f8a4d;
+    --bubble-user:#1f8a4d; --bubble-ai:#141d18; --code-bg:#0c1310;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    font-family:'Segoe UI',Roboto,Arial,sans-serif;
+    background:var(--bg); color:var(--text); height:100vh; overflow:hidden;
+  }
+  .app{display:flex; height:100vh; position:relative;}
+
+  /* Sidebar */
+  .sidebar{
+    width:260px; background:var(--sidebar); border-right:1px solid var(--border);
+    display:flex; flex-direction:column; padding:14px; transition:width .2s, padding .2s, opacity .2s;
+    overflow:hidden; flex-shrink:0;
+  }
+  .sidebar.collapsed{ width:0; padding:14px 0; border-right:none; opacity:0; }
+  .floating-toggle{
+    display:none; position:absolute; top:14px; left:14px; z-index:20;
+    width:34px;height:34px; border-radius:9px; background:var(--panel);
+    border:1px solid var(--border); color:var(--text); cursor:pointer;
+    align-items:center; justify-content:center; font-size:16px;
+  }
+  .floating-toggle.show{ display:flex; }
+  .floating-toggle:hover{border-color:var(--accent); color:var(--accent);}
+  .sidebar-toggle{
+    width:30px;height:30px; border-radius:8px; background:var(--panel);
+    border:1px solid var(--border); color:var(--muted); cursor:pointer;
+    display:flex; align-items:center; justify-content:center; font-size:15px;
+    margin-left:auto; flex-shrink:0;
+  }
+  .sidebar-toggle:hover{border-color:var(--accent); color:var(--accent);}
+  .logo{
+    display:flex; align-items:center; gap:10px; padding:8px 6px 16px 6px;
+    font-weight:700; font-size:18px;
+  }
+  .logo .dot{
+    width:24px;height:24px;border-radius:6px;
+    background:var(--accent);
+    display:flex;align-items:center;justify-content:center;font-size:13px;color:#06180e;font-weight:700;
+  }
+  .new-chat{
+    background:none; color:var(--accent); border:1px solid var(--border); border-radius:8px;
+    padding:9px 12px; font-size:13.5px; font-weight:500; cursor:pointer; margin-bottom:14px;
+    display:flex; align-items:center; gap:8px; transition:.15s;
+  }
+  .new-chat:hover{border-color:var(--accent); background:rgba(51,224,122,.06);}
+  .history{flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:4px;}
+  .history-item{
+    padding:9px 10px; border-radius:8px; font-size:13px; color:var(--muted);
+    cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .history-item:hover, .history-item.active{background:var(--panel); color:var(--text);}
+  .sidebar-footer{font-size:12px; color:var(--muted); padding:10px 6px; border-top:1px solid var(--border); margin-top:10px;}
+
+  /* Main */
+  .main{flex:1; display:flex; flex-direction:column; min-width:0;}
+  .topbar{
+    height:52px; border-bottom:1px solid var(--border); display:flex; align-items:center;
+    padding:0 20px; font-size:14px; color:var(--muted); gap:8px; justify-content:space-between;
+  }
+  .topbar b{color:var(--text);}
+  .web-toggle{
+    display:flex; align-items:center; gap:7px; font-size:13px; cursor:pointer;
+    color:var(--muted); user-select:none;
+  }
+  .web-toggle.on{color:var(--accent);}
+  .web-toggle input{accent-color:var(--accent); cursor:pointer;}
+  .source-list{
+    margin-top:10px; padding-top:10px; border-top:1px solid var(--border);
+    font-size:12px; color:var(--muted);
+  }
+  .source-list a{color:var(--accent); text-decoration:none;}
+  .source-list a:hover{text-decoration:underline;}
+  .chat-area{flex:1; overflow-y:auto; padding:24px; display:flex; flex-direction:column; gap:18px;}
+  .empty-state{
+    flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    color:var(--muted); gap:14px; text-align:center;
+  }
+  .empty-state h1{font-size:26px; color:var(--text);}
+  .suggestions{display:flex; gap:10px; flex-wrap:wrap; justify-content:center; max-width:700px;}
+  .suggestion-chip{
+    border:1px solid var(--border); padding:10px 14px; border-radius:10px; font-size:13px;
+    cursor:pointer; color:var(--text); background:var(--panel);
+  }
+  .suggestion-chip:hover{border-color:var(--accent);}
+
+  .msg{display:flex; gap:12px; max-width:780px; align-self:flex-start;}
+  .msg.user{align-self:flex-end; flex-direction:row-reverse;}
+  .avatar{
+    width:28px;height:28px;border-radius:6px;flex-shrink:0;
+    display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;
+  }
+  .avatar.ai{background:none; border:1px solid var(--border); color:var(--accent);}
+  .avatar.user{background:none; border:1px solid var(--border); color:var(--muted);}
+  .bubble{
+    padding:11px 14px; border-radius:10px; font-size:14.5px; line-height:1.6;
+    white-space:pre-wrap; word-wrap:break-word;
+  }
+  .msg.user .bubble{background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:10px;}
+  .msg.ai .bubble{background:none; border:none; padding:11px 0; border-radius:0;}
+  .code-block{
+    background:var(--code-bg); border:1px solid var(--border); border-radius:8px;
+    margin:10px 0; overflow:hidden;
+  }
+  .code-block-header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:7px 10px; border-bottom:1px solid var(--border); background:var(--panel);
+  }
+  .code-block-lang{font-size:11.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em;}
+  .code-block-actions{display:flex; gap:6px;}
+  .code-btn{
+    background:none; border:1px solid var(--border); color:var(--muted);
+    font-size:11.5px; padding:4px 9px; border-radius:6px; cursor:pointer; transition:.15s;
+  }
+  .code-btn:hover{border-color:var(--accent); color:var(--accent);}
+  .code-btn.copied{border-color:var(--accent); color:var(--accent);}
+  .code-block pre{
+    margin:0; padding:12px; overflow-x:auto; font-size:13px;
+  }
+  .code-block code{font-family:'Fira Code',Consolas,monospace;}
+  .code-output{
+    border-top:1px solid var(--border); padding:10px 12px; font-size:12.5px;
+    font-family:'Fira Code',Consolas,monospace; color:var(--accent); white-space:pre-wrap;
+    background:#081109;
+  }
+  .code-output.error{color:#ff6b6b;}
+  .typing{display:flex; gap:4px; padding:6px 0;}
+  .typing span{
+    width:6px;height:6px;border-radius:50%;background:var(--muted);
+    animation:blink 1.2s infinite ease-in-out;
+  }
+  .typing span:nth-child(2){animation-delay:.2s;}
+  .typing span:nth-child(3){animation-delay:.4s;}
+  @keyframes blink{0%,80%,100%{opacity:.3;}40%{opacity:1;}}
+
+  .input-area{padding:14px 24px 20px; border-top:none;}
+  .input-box{
+    max-width:780px; margin:0 auto; display:flex; align-items:flex-end; gap:10px;
+    background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:10px 10px 10px 16px;
+  }
+  .input-box textarea{
+    flex:1; background:none; border:none; outline:none; resize:none; color:var(--text);
+    font-size:14.5px; font-family:inherit; max-height:160px; line-height:1.5; padding:6px 0;
+  }
+  .send-btn{
+    background:none; border:1px solid var(--border); width:32px;height:32px; border-radius:8px;
+    color:var(--accent); cursor:pointer; display:flex; align-items:center; justify-content:center;
+    font-size:15px; flex-shrink:0;
+  }
+  .send-btn:hover{border-color:var(--accent);}
+  .send-btn:disabled{color:var(--muted); cursor:not-allowed;}
+  .hint{text-align:center; font-size:11.5px; color:var(--muted); margin-top:10px;}
+  ::-webkit-scrollbar{width:8px;}
+  ::-webkit-scrollbar-thumb{background:#2a2e38; border-radius:4px;}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="sidebar" id="sidebar">
+    <div class="logo"><div class="dot">G</div> GimAI <button class="sidebar-toggle" id="collapseBtn" title="Скрыть панель">⟨⟨</button></div>
+    <button class="new-chat" id="newChatBtn">+ Новый чат</button>
+    <div class="history" id="history"></div>
+    <div class="sidebar-footer">GimAI v0.1 · работает локально в браузере, без сервера и без обучения на GPU</div>
+  </div>
+
+  <button class="floating-toggle" id="expandBtn" title="Показать панель">⟩⟩</button>
+
+  <div class="main" id="main">
+    <div class="topbar">
+      Чат с <b>GimAI</b> · гибридный ассистент (база знаний + шаблоны кода)
+      <label class="web-toggle" id="webToggleLabel">
+        <input type="checkbox" id="webToggle">
+        <span>🌐 Поиск в интернете</span>
+      </label>
+    </div>
+    <div class="chat-area" id="chatArea">
+      <div class="empty-state" id="emptyState">
+        <div class="dot" style="width:56px;height:56px;border-radius:16px;background:linear-gradient(135deg,#4f7cff,#8a5cff);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;">G</div>
+        <h1>Привет! Я GimAI 👋</h1>
+        <p style="max-width:480px">Спрашивай что угодно: объясню тему, помогу написать код на JavaScript или Python, поддержу разговор.</p>
+        <div class="suggestions">
+          <div class="suggestion-chip">Напиши функцию сортировки на Python</div>
+          <div class="suggestion-chip">Как сделать fetch-запрос на JavaScript?</div>
+          <div class="suggestion-chip">Что такое рекурсия?</div>
+          <div class="suggestion-chip">Расскажи о себе</div>
+        </div>
+      </div>
+    </div>
+    <div class="input-area">
+      <div class="input-box">
+        <textarea id="userInput" rows="1" placeholder="Напишите сообщение GimAI..."></textarea>
+        <button class="send-btn" id="sendBtn">➤</button>
+      </div>
+      <div class="hint">Без галочки «🌐» — ответы из локальной базы знаний. С галочкой — реальный поиск в интернете через Claude API.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   GimAI — гибридный диалоговый движок на чистом JavaScript
+   Архитектура:
+   1. KNOWLEDGE_BASE — факты и объяснения (intent -> ответ)
+   2. CODE_TEMPLATES — шаблоны кода JS/Python с генерацией под параметры
+   3. Tokenizer + простой TF-подобный matcher для определения intent'а
+   4. Контекст диалога (история) для более естественных ответов
+   ========================================================= */
+
+// ---------- 1. БАЗА ЗНАНИЙ ----------
+const KNOWLEDGE_BASE = [
+  { tags:["привет","здравствуй","хай","ку","здаров"], answer:()=>pick([
+      "Привет! Я GimAI. Чем могу помочь?",
+      "Здравствуйте! Готов отвечать на вопросы или писать код.",
+      "Привет-привет! О чём поговорим?"
+    ])},
+  { tags:["как дела","как ты","что нового"], answer:()=>pick([
+      "Я нейросеть, у меня всё стабильно 🙂 А как твои дела?",
+      "Работаю штатно, готов помогать! Как у тебя дела?"
+    ])},
+  { tags:["кто ты","расскажи о себе","что ты умеешь","представься"], answer:()=>
+      "Я GimAI — учебный диалоговый ассистент, написанный на чистом JavaScript.\n"+
+      "Я умею:\n"+
+      "• Отвечать на вопросы из встроенной базы знаний\n"+
+      "• Писать и объяснять код на JavaScript и Python\n"+
+      "• Поддерживать диалог и помнить контекст беседы\n\n"+
+      "Я не обучен на гигантском датасете как GPT/DeepSeek — я работаю по гибридной схеме (база знаний + шаблоны + сопоставление intent'ов), но постоянно могу пополняться новыми знаниями."},
+  { tags:["рекурсия"], answer:()=>
+      "Рекурсия — это когда функция вызывает саму себя для решения подзадачи.\n"+
+      "У рекурсии всегда два элемента:\n"+
+      "1) Базовый случай — условие остановки\n"+
+      "2) Рекурсивный случай — вызов функции с уменьшенными параметрами\n\n"+
+      "Пример (факториал на Python):\n```python\ndef factorial(n):\n    if n <= 1:        # базовый случай\n        return 1\n    return n * factorial(n - 1)  # рекурсивный случай\n```"},
+  { tags:["машинное обучение","machine learning","нейросет"], answer:()=>
+      "Машинное обучение — раздел ИИ, где модель находит закономерности в данных без явного программирования правил.\n"+
+      "Основные виды:\n"+
+      "• Обучение с учителем (классификация, регрессия)\n"+
+      "• Обучение без учителя (кластеризация)\n"+
+      "• Обучение с подкреплением (агент учится через награды)\n\n"+
+      "Нейросети — это один из методов ML: они состоят из слоёв нейронов с весами, которые подстраиваются через градиентный спуск и backpropagation."},
+  { tags:["алгоритм сортировки","быстрая сортировка","quicksort"], answer:()=>
+      "Quicksort — алгоритм сортировки 'разделяй и властвуй' со средней сложностью O(n log n).\n\n"+
+      "Идея: выбираем опорный элемент (pivot), разбиваем массив на меньшие и большие элементы относительно него, рекурсивно сортируем обе части."},
+  { tags:["что такое api","rest api"], answer:()=>
+      "API (Application Programming Interface) — интерфейс, через который программы обмениваются данными.\n"+
+      "REST API — архитектурный стиль API, использующий HTTP-методы (GET, POST, PUT, DELETE) для работы с ресурсами по URL."},
+  { tags:["python или javascript","что лучше python или js"], answer:()=>
+      "Зависит от задачи:\n"+
+      "• Python — отличен для data science, ML, скриптов, бэкенда (Django/FastAPI)\n"+
+      "• JavaScript — единственный язык браузера, плюс Node.js для бэкенда\n\n"+
+      "Для веб-разработки фронтенда альтернатив JS нет. Для анализа данных и ИИ чаще выбирают Python."},
+
+  // ---------- ПРОГРАММИРОВАНИЕ ----------
+  { tags:["что такое переменная"], answer:()=>"Переменная — это именованная область памяти для хранения данных. В JS: `let x = 5;`, в Python: `x = 5` (без объявления типа явно)."},
+  { tags:["что такое цикл","цикл for","цикл while"], answer:()=>
+      "Цикл — конструкция для повторения кода.\n"+
+      "• for — когда известно количество повторений\n"+
+      "• while — когда повторяем, пока выполняется условие\n\n"+
+      "```javascript\nfor (let i = 0; i < 5; i++) console.log(i);\n```"},
+  { tags:["что такое массив","array"], answer:()=>"Массив — упорядоченная коллекция элементов с индексами, начинающимися с 0. В JS: `[1,2,3]`, в Python: `[1,2,3]` (список)."},
+  { tags:["что такое объект","словарь python","dict"], answer:()=>"В JS объект — это пары 'ключ:значение': `{name:'Иван', age:30}`. В Python аналог — словарь: `{'name':'Иван','age':30}`."},
+  { tags:["асинхронность","async await","promise"], answer:()=>
+      "Асинхронность позволяет коду не блокироваться на долгих операциях (запросы, таймеры).\n"+
+      "Promise — объект с результатом будущей операции. async/await — синтаксический сахар для удобной работы с промисами.\n\n"+
+      "```javascript\nasync function load() {\n  const res = await fetch('/api');\n  return res.json();\n}\n```"},
+  { tags:["замыкание","closure"], answer:()=>"Замыкание — функция, которая 'запоминает' переменные из внешней области видимости, даже после её завершения. Используется для приватных данных и каррирования."},
+  { tags:["хэш таблица","hash table","hashmap"], answer:()=>"Хэш-таблица — структура данных для хранения пар ключ-значение со средним временем доступа O(1) за счёт хэш-функции, которая превращает ключ в индекс массива."},
+  { tags:["big o","сложность алгоритма"], answer:()=>
+      "Big O — нотация для оценки роста времени/памяти алгоритма относительно размера входных данных.\n"+
+      "O(1) константа, O(log n) логарифм, O(n) линейная, O(n log n), O(n²) квадратичная, O(2ⁿ) экспоненциальная."},
+  { tags:["git","что такое git","система контроля версий"], answer:()=>
+      "Git — распределённая система контроля версий для отслеживания изменений в коде.\n"+
+      "Базовые команды:\n```\ngit init\ngit add .\ngit commit -m \"сообщение\"\ngit push\ngit pull\n```"},
+  { tags:["sql","база данных","что такое sql"], answer:()=>"SQL — язык запросов к реляционным базам данных. Основные операции: SELECT (выбор), INSERT (вставка), UPDATE (обновление), DELETE (удаление)."},
+  { tags:["докер","docker"], answer:()=>"Docker — платформа для контейнеризации приложений: упаковывает код со всеми зависимостями в изолированный контейнер, который работает одинаково на любой машине."},
+  { tags:["dom","что такое dom"], answer:()=>"DOM (Document Object Model) — древовидное представление HTML-документа, с которым JavaScript может взаимодействовать: изменять элементы, стили, обработчики событий."},
+  { tags:["http методы","get post put delete"], answer:()=>"Основные HTTP-методы: GET (получить данные), POST (создать), PUT/PATCH (обновить), DELETE (удалить). Это основа REST API."},
+  { tags:["ооп","объектно-ориентированное программирование"], answer:()=>
+      "ООП строится на 4 принципах:\n"+
+      "• Инкапсуляция — скрытие внутренней реализации\n"+
+      "• Наследование — переиспользование кода через классы-потомки\n"+
+      "• Полиморфизм — один интерфейс, разные реализации\n"+
+      "• Абстракция — выделение главного, скрытие деталей"},
+
+  // ---------- НАУКА ----------
+  { tags:["теория относительности","относительность"], answer:()=>"Теория относительности Эйнштейна состоит из двух частей: специальная (1905, о скорости света и времени) и общая (1915, о гравитации как искривлении пространства-времени)."},
+  { tags:["квантовая физика","квантовая механика"], answer:()=>"Квантовая механика описывает поведение частиц на микроуровне, где действуют вероятностные законы, суперпозиция состояний и принцип неопределённости Гейзенберга."},
+  { tags:["фотосинтез"], answer:()=>"Фотосинтез — процесс, при котором растения превращают энергию света, CO₂ и воду в глюкозу и кислород с помощью хлорофилла."},
+  { tags:["днк","что такое днк"], answer:()=>"ДНК (дезоксирибонуклеиновая кислота) — молекула, хранящая генетическую информацию организма в виде последовательности нуклеотидов (A, T, G, C)."},
+  { tags:["чёрная дыра","черная дыра"], answer:()=>"Чёрная дыра — область пространства с такой сильной гравитацией, что даже свет не может её покинуть. Образуется при коллапсе массивной звезды."},
+  { tags:["большой взрыв"], answer:()=>"Теория Большого взрыва описывает рождение Вселенной из сверхплотной горячей точки около 13.8 млрд лет назад, после чего началось расширение пространства."},
+
+  // ---------- ИСТОРИЯ / ОБЩЕЕ ----------
+  { tags:["вторая мировая война"], answer:()=>"Вторая мировая война (1939–1945) — крупнейший военный конфликт в истории, в котором участвовали десятки стран. Завершилась победой антигитлеровской коалиции."},
+  { tags:["первая мировая война"], answer:()=>"Первая мировая война (1914–1918) началась после убийства Франца Фердинанда и привела к падению нескольких империй, включая Российскую."},
+  { tags:["промышленная революция"], answer:()=>"Промышленная революция (конец XVIII–XIX век) — переход от ручного труда к машинному производству, начавшийся в Великобритании."},
+
+  // ---------- ИИ И ТЕХНОЛОГИИ ----------
+  { tags:["нейронная сеть","как работает нейросеть"], answer:()=>
+      "Нейросеть состоит из слоёв нейронов, соединённых весами. Каждый нейрон считает взвешенную сумму входов и применяет функцию активации.\n"+
+      "Обучение происходит через backpropagation: ошибка сравнивается с правильным ответом, и веса корректируются градиентным спуском, чтобы уменьшить ошибку."},
+  { tags:["трансформер","transformer","архитектура gpt"], answer:()=>
+      "Transformer — архитектура нейросети (2017, статья 'Attention Is All You Need'), основанная на механизме self-attention: модель учится определять, какие части входного текста важны друг для друга. Это основа GPT, BERT, Claude и других LLM."},
+  { tags:["что такое llm","большая языковая модель"], answer:()=>"LLM (Large Language Model) — нейросеть, обученная на огромных объёмах текста предсказывать следующее слово. После обучения она способна отвечать на вопросы, писать код, переводить и многое другое."},
+  { tags:["блокчейн"], answer:()=>"Блокчейн — распределённый реестр данных, где записи (блоки) связаны криптографически и хранятся на множестве узлов, что делает их подделку крайне сложной."},
+  { tags:["облачные вычисления","cloud computing"], answer:()=>"Облачные вычисления — предоставление вычислительных ресурсов (серверы, хранилище, базы данных) через интернет по модели 'оплата по использованию' (AWS, Google Cloud, Azure)."},
+];
+
+// ---------- 2. ШАБЛОНЫ КОДА ----------
+const CODE_TEMPLATES = [
+  {
+    test:/fetch|запрос.*(api|сервер)|http.*запрос/i,
+    lang:"javascript",
+    title:"Пример fetch-запроса на JavaScript",
+    code:
+`async function getData(url) {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('HTTP ошибка: ' + response.status);
+    const data = await response.json();
+    console.log(data);
+    return data;
+  } catch (err) {
+    console.error('Ошибка запроса:', err);
+  }
+}
+
+getData('https://api.example.com/data');`
+  },
+  {
+    test:/сортиров.*python|sort.*python|quicksort.*python/i,
+    lang:"python",
+    title:"Быстрая сортировка (quicksort) на Python",
+    code:
+`def quicksort(arr):
+    if len(arr) <= 1:
+        return arr
+    pivot = arr[len(arr) // 2]
+    left = [x for x in arr if x < pivot]
+    middle = [x for x in arr if x == pivot]
+    right = [x for x in arr if x > pivot]
+    return quicksort(left) + middle + quicksort(right)
+
+print(quicksort([5, 2, 9, 1, 5, 6]))`
+  },
+  {
+    test:/сортиров.*javascript|sort.*js\b/i,
+    lang:"javascript",
+    title:"Быстрая сортировка на JavaScript",
+    code:
+`function quicksort(arr) {
+  if (arr.length <= 1) return arr;
+  const pivot = arr[Math.floor(arr.length / 2)];
+  const left = arr.filter(x => x < pivot);
+  const middle = arr.filter(x => x === pivot);
+  const right = arr.filter(x => x > pivot);
+  return [...quicksort(left), ...middle, ...quicksort(right)];
+}
+
+console.log(quicksort([5, 2, 9, 1, 5, 6]));`
+  },
+  {
+    test:/python.*функци|напиши.*python/i,
+    lang:"python",
+    title:"Пример функции на Python",
+    code:
+`def greet(name: str) -> str:
+    """Возвращает приветствие для имени"""
+    return f"Привет, {name}!"
+
+print(greet("мир"))`
+  },
+  {
+    test:/javascript.*функци|напиши.*javascript|напиши.*js\b/i,
+    lang:"javascript",
+    title:"Пример функции на JavaScript",
+    code:
+`function greet(name) {
+  return \`Привет, \${name}!\`;
+}
+
+console.log(greet("мир"));`
+  },
+  {
+    test:/класс.*python|class.*python/i,
+    lang:"python",
+    title:"Пример класса на Python",
+    code:
+`class Animal:
+    def __init__(self, name, sound):
+        self.name = name
+        self.sound = sound
+
+    def speak(self):
+        return f"{self.name} говорит: {self.sound}"
+
+dog = Animal("Собака", "Гав")
+print(dog.speak())`
+  },
+  {
+    test:/класс.*javascript|class.*js\b/i,
+    lang:"javascript",
+    title:"Пример класса на JavaScript",
+    code:
+`class Animal {
+  constructor(name, sound) {
+    this.name = name;
+    this.sound = sound;
+  }
+  speak() {
+    return \`\${this.name} говорит: \${this.sound}\`;
+  }
+}
+
+const dog = new Animal("Собака", "Гав");
+console.log(dog.speak());`
+  },
+];
+
+// ---------- 3. УТИЛИТЫ ----------
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function normalize(str){
+  return str.toLowerCase()
+    .replace(/[.,!?;:()«»"']/g," ")
+    .replace(/\s+/g," ")
+    .trim();
+}
+
+// простая оценка релевантности по совпадению тегов/подстрок
+function matchKnowledge(text){
+  const norm = normalize(text);
+  let best=null, bestScore=0;
+  for(const item of KNOWLEDGE_BASE){
+    for(const tag of item.tags){
+      if(norm.includes(tag)){
+        const score = tag.length; // длиннее совпадение -> выше приоритет
+        if(score>bestScore){ bestScore=score; best=item; }
+      }
+    }
+  }
+  return best;
+}
+
+function matchCodeTemplate(text){
+  for(const tpl of CODE_TEMPLATES){
+    if(tpl.test.test(text)) return tpl;
+  }
+  return null;
+}
+
+// ---------- 4. ГЕНЕРАЦИЯ ОТВЕТА ----------
+const history = []; // {role, text}
+
+function generateReply(userText){
+  // 1. Попробовать найти шаблон кода
+  const tpl = matchCodeTemplate(userText);
+  if(tpl){
+    return `${tpl.title}:\n\n` + renderCodeBlock(tpl.lang, tpl.code);
+  }
+
+  // 2. Попробовать базу знаний
+  const kb = matchKnowledge(userText);
+  if(kb){
+    return formatPlain(kb.answer());
+  }
+
+  // 3. Общие реплики на основе простого анализа текста
+  const norm = normalize(userText);
+  if(/спасибо|благодар/.test(norm)){
+    return "Пожалуйста! Обращайся, если будут ещё вопросы.";
+  }
+  if(/как тебя зовут|твоё имя/.test(norm)){
+    return "Меня зовут GimAI.";
+  }
+  if(norm.endsWith("?") || /^(что|как|почему|зачем|когда|где|кто|сколько)\b/.test(norm)){
+    return "Хороший вопрос. У меня пока нет точного ответа в базе знаний на эту тему, но я учусь. "+
+           "Можешь переформулировать вопрос или спросить о программировании (JS/Python), алгоритмах, или попросить написать код — тут я силён.";
+  }
+
+  // 4. Заглушка-эхо с попыткой поддержать разговор
+  return pick([
+    "Понял тебя. Расскажи подробнее, чтобы я мог помочь точнее.",
+    "Интересно. Хочешь, я приведу пример кода или объясню эту тему подробнее?",
+    "Я записал это. Если нужна помощь с кодом на JS/Python — спрашивай смело."
+  ]);
+}
+
+// ---------- РЕНДЕР БЛОКОВ КОДА С КНОПКАМИ "Скопировать" / "Запустить" ----------
+let codeBlockCounter = 0;
+const codeBlockSource = {}; // id -> исходный (неэскейпленный) код
+
+function renderCodeBlock(lang, code){
+  const id = 'cb' + (++codeBlockCounter);
+  codeBlockSource[id] = code;
+  const langNorm = (lang||"").toLowerCase();
+  const canRun = langNorm.startsWith('js') || langNorm.startsWith('javascript') || langNorm === 'node';
+  return (
+    `<div class="code-block" data-id="${id}">`+
+      `<div class="code-block-header">`+
+        `<span class="code-block-lang">${escapeHtml(lang||'text')}</span>`+
+        `<div class="code-block-actions">`+
+          `<button class="code-btn" data-action="copy" data-id="${id}">Скопировать</button>`+
+          (canRun ? `<button class="code-btn" data-action="run" data-id="${id}">Запустить</button>` : ``)+
+        `</div>`+
+      `</div>`+
+      `<pre><code>${escapeHtml(code)}</code></pre>`+
+    `</div>`
+  );
+}
+
+function formatPlain(text){
+  // оборачиваем блоки ```lang ... ``` в окно с кнопками
+  return text.replace(/```(\w+)?\n([\s\S]*?)```/g, (m, lang, code)=>{
+    return renderCodeBlock(lang||'text', code.trim());
+  });
+}
+
+// Для текста из внешних источников (например, API): эскейпим только обычный текст,
+// а код внутри ```...``` рендерим как полноценный блок с кнопками
+function renderTextWithCode(text){
+  const parts = text.split(/```(\w+)?\n([\s\S]*?)```/g);
+  let html = "";
+  for(let i=0;i<parts.length;i+=3){
+    const plain = parts[i] || "";
+    html += escapeHtml(plain).replace(/\n/g,"<br>");
+    const lang = parts[i+1];
+    const code = parts[i+2];
+    if(code !== undefined){
+      html += renderCodeBlock(lang || 'text', code.trim());
+    }
+  }
+  return html;
+}
+
+function escapeHtml(str){
+  return str.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+// ---------- 5. UI ЛОГИКА ----------
+const chatArea = document.getElementById('chatArea');
+
+// ---------- Кнопки "Скопировать" / "Запустить" в блоках кода ----------
+chatArea.addEventListener('click', (e)=>{
+  const btn = e.target.closest('.code-btn');
+  if(!btn) return;
+  const id = btn.dataset.id;
+  const code = codeBlockSource[id];
+  if(code === undefined) return;
+
+  if(btn.dataset.action === 'copy'){
+    navigator.clipboard.writeText(code).then(()=>{
+      const original = btn.textContent;
+      btn.textContent = 'Скопировано ✓';
+      btn.classList.add('copied');
+      setTimeout(()=>{ btn.textContent = original; btn.classList.remove('copied'); }, 1500);
+    });
+  }
+
+  if(btn.dataset.action === 'run'){
+    runJsCode(code, btn);
+  }
+});
+
+function runJsCode(code, btn){
+  const block = btn.closest('.code-block');
+  let output = block.querySelector('.code-output');
+  if(!output){
+    output = document.createElement('div');
+    output.className = 'code-output';
+    block.appendChild(output);
+  }
+  output.classList.remove('error');
+  output.textContent = '';
+
+  const logs = [];
+  const sandboxConsole = {
+    log: (...args)=> logs.push(args.map(a => typeof a==='object' ? JSON.stringify(a) : String(a)).join(' ')),
+    error: (...args)=> logs.push('Ошибка: ' + args.map(String).join(' ')),
+    warn: (...args)=> logs.push('⚠ ' + args.map(String).join(' ')),
+  };
+
+  try{
+    // Изолированный вызов: код выполняется в отдельной функции с подменённым console
+    const runner = new Function('console', code);
+    runner(sandboxConsole);
+    output.textContent = logs.length ? logs.join('\n') : '(код выполнен, нет вывода в console.log)';
+  }catch(err){
+    output.classList.add('error');
+    output.textContent = 'Ошибка выполнения: ' + err.message;
+  }
+}
+const emptyState = document.getElementById('emptyState');
+const userInput = document.getElementById('userInput');
+const sendBtn = document.getElementById('sendBtn');
+const historyEl = document.getElementById('history');
+const newChatBtn = document.getElementById('newChatBtn');
+
+let chats = [{ id:1, title:"Новый чат", messages:[] }];
+let currentChatId = 1;
+
+function renderHistory(){
+  historyEl.innerHTML = "";
+  chats.slice().reverse().forEach(chat=>{
+    const div = document.createElement('div');
+    div.className = 'history-item' + (chat.id===currentChatId ? ' active':'');
+    div.textContent = chat.title;
+    div.onclick = ()=> switchChat(chat.id);
+    historyEl.appendChild(div);
+  });
+}
+
+function switchChat(id){
+  currentChatId = id;
+  const chat = chats.find(c=>c.id===id);
+  chatArea.innerHTML = "";
+  if(chat.messages.length===0){
+    chatArea.appendChild(emptyState);
+  } else {
+    chat.messages.forEach(m=> renderMessage(m.role, m.html, false));
+  }
+  renderHistory();
+}
+
+newChatBtn.onclick = ()=>{
+  const id = Date.now();
+  chats.push({ id, title:"Новый чат", messages:[] });
+  switchChat(id);
+};
+
+function getCurrentChat(){ return chats.find(c=>c.id===currentChatId); }
+
+function renderMessage(role, html, push=true){
+  if(emptyState.parentNode) emptyState.remove();
+  const msg = document.createElement('div');
+  msg.className = 'msg ' + role;
+  const avatar = document.createElement('div');
+  avatar.className = 'avatar ' + role;
+  avatar.textContent = role==='user' ? '🙂' : 'G';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.innerHTML = html;
+  msg.appendChild(avatar);
+  msg.appendChild(bubble);
+  chatArea.appendChild(msg);
+  chatArea.scrollTop = chatArea.scrollHeight;
+  if(push){
+    getCurrentChat().messages.push({role, html});
+  }
+  return bubble;
+}
+
+function showTyping(){
+  const msg = document.createElement('div');
+  msg.className = 'msg ai';
+  msg.id = 'typingMsg';
+  const avatar = document.createElement('div');
+  avatar.className = 'avatar ai';
+  avatar.textContent = 'G';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
+  msg.appendChild(avatar);
+  msg.appendChild(bubble);
+  chatArea.appendChild(msg);
+  chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+function hideTyping(){
+  const t = document.getElementById('typingMsg');
+  if(t) t.remove();
+}
+
+// ---------- 6. РЕЖИМ "ПОИСК В ИНТЕРНЕТЕ" (реальный, через Anthropic API + web_search) ----------
+const webToggle = document.getElementById('webToggle');
+const webToggleLabel = document.getElementById('webToggleLabel');
+webToggle.addEventListener('change', ()=>{
+  webToggleLabel.classList.toggle('on', webToggle.checked);
+});
+
+async function searchWebAndAnswer(userText){
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-6",
+      max_tokens: 1000,
+      system: "Ты — GimAI, точный и аккуратный ассистент. Отвечай на русском языке, по делу, без лишних слов. "+
+              "Если в ответе есть код — оформляй его в блоках ```язык ... ``` и убедись, что код синтаксически корректен и рабочий. "+
+              "Используй найденную в интернете актуальную информацию, не выдумывай факты. "+
+              "В конце через двойной перенос строки укажи список источников в формате 'Источники:' и ссылками.",
+      messages: [{ role: "user", content: userText }],
+      tools: [{ type: "web_search_20250305", name: "web_search" }]
+    })
+  });
+  const data = await response.json();
+  const text = (data.content || [])
+    .map(block => block.type === "text" ? block.text : "")
+    .filter(Boolean)
+    .join("\n");
+  return text || "Не удалось получить ответ из интернета. Попробуй ещё раз.";
+}
+
+// ---------- 7. ОТПРАВКА СООБЩЕНИЯ (с учётом режима) ----------
+async function sendMessage(){
+  const text = userInput.value.trim();
+  if(!text) return;
+  renderMessage('user', escapeHtml(text));
+  userInput.value = "";
+  userInput.style.height = "auto";
+
+  const chat = getCurrentChat();
+  if(chat.messages.length===1){
+    chat.title = text.slice(0,30) + (text.length>30 ? "…":"");
+    renderHistory();
+  }
+
+  showTyping();
+
+  if(webToggle.checked){
+    try{
+      const answer = await searchWebAndAnswer(text);
+      hideTyping();
+      renderMessage('ai', renderTextWithCode(answer));
+    }catch(err){
+      hideTyping();
+      renderMessage('ai', "⚠️ Не получилось выполнить поиск в интернете: " + escapeHtml(err.message));
+    }
+    return;
+  }
+
+  const delay = 500 + Math.min(text.length*15, 900);
+  setTimeout(()=>{
+    hideTyping();
+    const reply = generateReply(text);
+    renderMessage('ai', reply);
+  }, delay);
+}
+
+sendBtn.onclick = sendMessage;
+userInput.addEventListener('keydown', e=>{
+  if(e.key==='Enter' && !e.shiftKey){
+    e.preventDefault();
+    sendMessage();
+  }
+});
+userInput.addEventListener('input', ()=>{
+  userInput.style.height = 'auto';
+  userInput.style.height = Math.min(userInput.scrollHeight, 160) + 'px';
+});
+
+document.querySelectorAll('.suggestion-chip').forEach(chip=>{
+  chip.onclick = ()=>{
+    userInput.value = chip.textContent;
+    sendMessage();
+  };
+});
+
+// ---------- 8. СВОРАЧИВАНИЕ САЙДБАРА ----------
+const sidebar = document.getElementById('sidebar');
+const collapseBtn = document.getElementById('collapseBtn');
+const expandBtn = document.getElementById('expandBtn');
+
+function setSidebar(collapsed){
+  sidebar.classList.toggle('collapsed', collapsed);
+  expandBtn.classList.toggle('show', collapsed);
+}
+collapseBtn.addEventListener('click', ()=> setSidebar(true));
+expandBtn.addEventListener('click', ()=> setSidebar(false));
+
+renderHistory();
+</script>
+</body>
+</html>
